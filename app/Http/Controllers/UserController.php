@@ -2,81 +2,120 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\User; //import this
+use App\Models\User;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash; //import this for password hashing
+use Illuminate\Support\Facades\Hash;
 
 class UserController extends Controller
 {
-    //here create all crud logic
-    public function loadAllUsers(){
+    public function loadAllUsers()
+    {
         $all_users = User::all();
-        return view('users',compact('all_users'));
+        return view('index-page', compact('all_users'));
     }
 
-    public function loadAddUserForm(){
-        return view('add-user');
+    public function loadAddUserForm()
+    {
+        return view('Create-page');
     }
 
-    public function AddUser(Request $request){
-        // perform form validation here
+    public function AddUser(Request $request)
+    {
         $request->validate([
-            'full_name' => 'required|string',
-            'email' => 'required|email|unique:users',
-            'phone_number' => 'required',
+            'full_name' => [
+                'required',
+                'string',
+                'min:2',
+                'max:255',
+                'regex:/^[A-Za-zÀ-ÿ\s\'-]+$/', 
+                function ($attribute, $value, $fail) {
+                    if (str_word_count($value) < 2) {
+                        $fail('Please enter both first and last name.');
+                    }
+                }
+            ],
+            'email' => 'required|email|unique:users|max:255',
+            'phone_number' => 'required|numeric',
+            'course' => 'required|string|max:255',
+            'year_level' => 'required|string|max:50',
             'password' => 'required|confirmed|min:4|max:8',
         ]);
-        try {
-             // register user here
-            $new_user = new User;
-            $new_user->name = $request->full_name;
-            $new_user->email = $request->email;
-            $new_user->phone_number = $request->phone_number;
-            $new_user->password = Hash::make($request->password);
-            $new_user->save();
 
-            return redirect('/users')->with('success','User Added Successfully');
-        } catch (\Exception $e) {
-            return redirect('/add/user')->with('fail',$e->getMessage());
-        }
-       
-        
-    }
-
-    public function EditUser(Request $request){
-        // perform form validation here
-        $request->validate([
-            'full_name' => 'required|string',
-            'email' => 'required|email',
-            'phone_number' => 'required',
-        ]);
         try {
-             // update user here
-            $update_user = User::where('id',$request->user_id)->update([
+            User::create([
                 'name' => $request->full_name,
                 'email' => $request->email,
                 'phone_number' => $request->phone_number,
+                'course' => $request->course,
+                'year_level' => $request->year_level,
+                'password' => Hash::make($request->password),
             ]);
 
-            return redirect('/users')->with('success','User Updated Successfully');
+            return redirect('/users')->with('success', 'User Added Successfully');
         } catch (\Exception $e) {
-            return redirect('/edit/user')->with('fail',$e->getMessage());
+            return redirect('/add/user')->with('fail', $e->getMessage());
         }
     }
 
-    public function loadEditForm($id){
+    public function loadEditForm($id)
+    {
         $user = User::find($id);
-
-        return view('edit-user',compact('user'));
+        if (!$user) {
+            return redirect('/users')->with('fail', 'User not found');
+        }
+        return view('Edit-page', compact('user'));
     }
 
-    public function deleteUser($id){
+    public function EditUser(Request $request)
+    {
+        $request->validate([
+            'full_name' => [
+                'required',
+                'string',
+                'min:2',
+                'max:255',
+                'regex:/^[A-Za-zÀ-ÿ\s\'-]+$/',
+                function ($attribute, $value, $fail) {
+                    if (str_word_count($value) < 2) {
+                        $fail('Please enter both first and last name.');
+                    }
+                }
+            ],
+            'email' => 'required|email|unique:users,email,' . $request->user_id . '|max:255',
+            'phone_number' => 'required|numeric',
+            'course' => 'required|string|max:255',
+            'year_level' => 'required|string|max:50',
+            'password' => 'nullable|confirmed|min:4|max:8', 
+        ]);
+
         try {
-            User::where('id',$id)->delete();
-            return redirect('/users')->with('success','User Deleted successfully!');
+            $data = [
+                'name' => $request->full_name,
+                'email' => $request->email,
+                'phone_number' => $request->phone_number,
+                'course' => $request->course,
+                'year_level' => $request->year_level,
+            ];
+
+            if ($request->filled('password')) {
+                $data['password'] = Hash::make($request->password);
+            }
+
+            User::where('id', $request->user_id)->update($data);
+
+            return redirect('/users')->with('success', 'User Updated Successfully');
         } catch (\Exception $e) {
-            return redirect('/users')->with('fail',$e->getMessage());
-            
+            return redirect()->back()->with('fail', $e->getMessage());
+        }
+    }
+
+    public function deleteUser($id)
+    {
+        try {
+            User::where('id', $id)->delete();
+            return redirect('/users')->with('success', 'User Deleted Successfully');
+        } catch (\Exception $e) {
+            return redirect('/users')->with('fail', $e->getMessage());
         }
     }
 }
